@@ -1,2 +1,2 @@
-:HL["/ozane-app/_next/static/chunks/33xc7tc27i9f3.css","style"]
-0:{"tree":{"name":"","param":null,"prefetchHints":4176,"slots":{"children":{"name":"transfers","param":null,"prefetchHints":4192,"slots":{"children":{"name":"__PAGE__","param":null,"prefetchHints":4256,"slots":null}}}}},"staleTime":300,"buildId":"fYi4hMLoZPz2Kp1Zzd0Nv"}
+:HL["/ozane-app/_next/static/chunks/3m2q3y_nhl8nv.css","style"]
+0:{"tree":{"name":"","param":null,"prefetchHints":4176,"slots":{"children":{"name":"transfers","param":null,"prefetchHints":4192,"slots":{"children":{"name":"__PAGE__","param":null,"prefetchHints":4256,"slots":null}}}}},"staleTime":300,"buildId":"kLOqfkM6vn0CtdfTCdHDi"}
