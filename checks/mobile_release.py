@@ -45,6 +45,12 @@ def test_mobile(browser, url):
             data = account if single else [account]
         elif table == "ozane_outlets":
             data = [{"id": OUTLET, "display_name": "Test outlet", "active": True}]
+        elif table == "ozane_salesman_today":
+            data=dict(net_sales=300,upi_net=300,cash_sales=0,cash_refunds=0,operating_expenses=0,cash_expenses=0,cash_supplier_payments=0,business_date=DAY,as_of=DAY+"T03:00:00Z",entries=[])
+        elif table == "ozane_outlet_catalogue":
+            oil=dict(id="oil1",name="Demo oud",sku="O1",unit="ml",price=33.33,quantity=100,category="Oil",balance_recorded=True)
+            bottle=dict(id="bottle1",name="Perfume Spray Bottle (30 ml)",sku="B1",unit="pieces",price=100,quantity=10,category="Bottle / accessory",balance_recorded=True)
+            data=[bottle] if "eq.pieces" in u.query else [oil]
         elif table == "ozane_sales":
             limits = parse_qs(u.query).get("created_at", [])
             data = [b for b in bills if all(
@@ -115,6 +121,23 @@ def test_mobile(browser, url):
     page.get_by_role("link", name="View my records").tap()
     expect(page.get_by_role("button", name="Shift history")).to_be_visible()
     expect(page.get_by_text("Completed hours")).to_be_visible()
+    page.goto(url+"/cash/")
+    page.get_by_label("Opening cash (₹)").fill("50")
+    page.get_by_label("Cash you counted (₹)").fill("50")
+    expect(page.get_by_text("Cash matches",exact=True)).to_be_visible()
+    page.get_by_label("Cash you counted (₹)").fill("40")
+    expect(page.get_by_text("₹10 short",exact=True)).to_be_visible()
+    expect(page.get_by_role("button",name="Save daily closing")).to_be_enabled()
+    page.goto(url+"/pos/?mode=spray")
+    page.get_by_role("button",name="Demo oud",exact=False).first.tap()
+    page.get_by_label("Standard spray bottle").select_option("bottle1")
+    page.get_by_label("Oil quantity (ml)").fill("3")
+    expect(page.get_by_text("Total · ₹199.99")).to_be_visible()
+    page.get_by_role("button",name="Add to bill",exact=True).tap()
+    expect(page.get_by_text("Demo oud Spray",exact=False).first).to_be_visible()
+    for route in ["cash","pos","sales","attendance","inventory","account","reports","insights","purchases","purchases/new","staff","stock-planning","transfers","login"]:
+        page.goto(url+"/"+route+"/")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),route
     ctx.close()
 
 
