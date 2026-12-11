@@ -92,6 +92,12 @@ def test_mobile(browser, url):
     page.get_by_role("button", name="Clear date").click()
     expect(rows).to_have_count(2)
     page.goto(url+"/")
+    tile = page.get_by_role("navigation", name="Work areas").get_by_role("button", name="Attendance", exact=True)
+    expect(tile).to_have_attribute("aria-expanded", "false")
+    box = tile.bounding_box()
+    assert abs(box["width"] - box["height"]) < 2
+    tile.tap()
+    expect(tile).to_have_attribute("aria-expanded", "true")
     for action in ["in", "out"]:
         page.get_by_role("button", name="Punch "+action.title(), exact=True).tap()
         page.get_by_role("button", name="Confirm punch "+action, exact=True).tap()
