@@ -106,6 +106,7 @@ def test_mobile(browser, url):
     expect(rows).to_have_count(2)
     page.goto(url+"/")
     menu = page.get_by_label("Open settings menu")
+    expect(page.get_by_role("button",name="Monthly store targets",exact=True)).to_have_count(0)
     bell=page.get_by_label("Stock notifications",exact=True)
     expect(bell).to_be_visible()
     bell.tap()
@@ -175,6 +176,17 @@ def test_mobile(browser, url):
     expect(alert).to_contain_text("2 low")
     expect(alert.get_by_role("link")).to_have_attribute("href", "/ozane-app/stock-planning/?view=reorder&outlet="+OUTLET)
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.get_by_label("Stock notifications",exact=True).press("Escape")
+    target=page.get_by_role("button",name="Monthly store targets",exact=True)
+    expect(target).to_be_visible()
+    box=target.bounding_box()
+    assert abs(box["width"]-box["height"])<2
+    target.tap()
+    expect(target).to_have_attribute("aria-expanded","true")
+    expect(page.get_by_label("Progress through")).to_be_visible()
+    expect(page.get_by_label("Progress through")).to_be_in_viewport()
+    target.tap()
+    expect(page.locator("#target-panel")).to_be_hidden()
     ctx.close()
 
 
