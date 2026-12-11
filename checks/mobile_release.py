@@ -30,6 +30,7 @@ def test_mobile(browser, url):
       access_token:'fixture',refresh_token:'fixture',expires_at:Date.now()/1000+3600,
       user:{id:'%s',email:'staff@example.invalid',user_metadata:{}}}))""" % STAFF)
     shifts, actions = [], []
+    role = "salesman"
 
     def respond(route):
         u = urlparse(route.request.url)
@@ -41,10 +42,12 @@ def test_mobile(browser, url):
         single = "vnd.pgrst.object" in route.request.headers.get("accept", "")
         data = None if single else []
         if table == "ozane_accounts":
-            account = {"role": "salesman", "active": True}
+            account = {"role": role, "active": True}
             data = account if single else [account]
         elif table == "ozane_outlets":
             data = [{"id": OUTLET, "display_name": "Test outlet", "active": True}]
+        elif table == "ozane_stock_progress":
+            data = [{"outlet_id": OUTLET, "listed": 2, "counted": 2, "alerts": 2}]
         elif table == "ozane_salesman_today":
             data=dict(net_sales=300,upi_net=300,cash_sales=0,cash_refunds=0,operating_expenses=0,cash_expenses=0,cash_supplier_payments=0,business_date=DAY,as_of=DAY+"T03:00:00Z",entries=[])
         elif table == "ozane_outlet_catalogue":
@@ -84,6 +87,10 @@ def test_mobile(browser, url):
     page = ctx.new_page()
     page.set_default_timeout(8000)
     page.goto(url+"/sales/")
+    for name in ["New sale","Dashboard"]:
+        link=page.get_by_role("link",name=name,exact=True)
+        expect(link).to_have_css("text-decoration-line","none")
+        assert link.bounding_box()["height"]>=44
     rows = page.locator("tbody tr")
     expect(rows).to_have_count(2)
     page.get_by_label("Sale date (IST)").fill(DAY)
@@ -151,6 +158,12 @@ def test_mobile(browser, url):
     for route in ["cash","pos","sales","attendance","inventory","account","reports","insights","purchases","purchases/new","staff","stock-planning","transfers","login"]:
         page.goto(url+"/"+route+"/")
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),route
+    role = "manager"
+    page.goto(url+"/")
+    alert=page.get_by_role("region",name="Stock notifications")
+    expect(alert).to_contain_text("Low stock · 2 alerts")
+    expect(alert.get_by_role("link")).to_have_attribute("href", "/ozane-app/stock-planning/?view=reorder&outlet="+OUTLET)
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     ctx.close()
 
 
