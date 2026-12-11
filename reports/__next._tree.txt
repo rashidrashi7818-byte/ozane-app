@@ -1,3 +1,3 @@
-:HL["/ozane-app/_next/static/chunks/45527tj8puvtz.css","style"]
-:HL["/ozane-app/_next/static/chunks/0dxcx89hrl5gk.css","style"]
-0:{"tree":{"name":"","param":null,"prefetchHints":4176,"slots":{"children":{"name":"reports","param":null,"prefetchHints":4192,"slots":{"children":{"name":"__PAGE__","param":null,"prefetchHints":4256,"slots":null}}}}},"staleTime":300,"buildId":"q6UeG9qQ50C_7Xxwimcx3"}
+:HL["/ozane-app/_next/static/chunks/0zoj5tmd8_-v2.css","style"]
+:HL["/ozane-app/_next/static/chunks/1wup88vul1b_z.css","style"]
+0:{"tree":{"name":"","param":null,"prefetchHints":4176,"slots":{"children":{"name":"reports","param":null,"prefetchHints":4192,"slots":{"children":{"name":"__PAGE__","param":null,"prefetchHints":4256,"slots":null}}}}},"staleTime":300,"buildId":"KP3q6W1q4brkJ6C1ZXyXD"}
