@@ -96,7 +96,16 @@ def test_mobile(browser, url):
     expect(tile).to_have_attribute("aria-expanded", "false")
     box = tile.bounding_box()
     assert abs(box["width"] - box["height"]) < 2
+    for name in ["Sales", "Stock", "Accounts"]:
+        page.get_by_role("button", name=name, exact=True).tap()
+        page.wait_for_function("""() => {
+            const panel = document.getElementById('work-area-links')
+            const atBottom = scrollY + innerHeight >= document.documentElement.scrollHeight - 2
+            return panel && !panel.hidden && (panel.getBoundingClientRect().top <= 2 || atBottom)
+        }""")
+        expect(page.locator("#work-area-links a").first).to_be_in_viewport()
     tile.tap()
+    expect(page.get_by_role("link", name="View my records")).to_be_in_viewport()
     expect(tile).to_have_attribute("aria-expanded", "true")
     for action in ["in", "out"]:
         page.get_by_role("button", name="Punch "+action.title(), exact=True).tap()
