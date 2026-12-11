@@ -1,0 +1,120 @@
+"""Exercise the candidate static site on a phone-sized browser with isolated test data."""
+import argparse
+import functools
+import json
+import os
+import tempfile
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from playwright.sync_api import expect, sync_playwright
+
+STAFF = "00000000-0000-4000-8000-000000000001"
+OUTLET = "00000000-0000-4000-8000-000000000002"
+DAY = "2026-12-09"
+bills = [
+    dict(id=str(i), bill_no=i, outlet_id=OUTLET, total=200, payment_method="Split",
+         created_at=date, ozane_sale_items=[], ozane_sale_payments=[
+             {"method": "Cash", "amount": 75}, {"method": "UPI", "amount": 125}])
+    for i, date in enumerate(["2026-12-10T03:00:00Z", DAY+"T03:00:00Z"], 1)
+]
+
+
+def test_mobile(browser, url):
+    ctx = browser.new_context(viewport={"width": 360, "height": 780}, is_mobile=True,
+                              has_touch=True, service_workers="block", permissions=["geolocation"],
+                              geolocation={"latitude": 11.25, "longitude": 75.78, "accuracy": 5})
+    ctx.add_init_script("""localStorage.setItem('sb-ndpivpdbzkqtmlpgzonu-auth-token',JSON.stringify({
+      access_token:'fixture',refresh_token:'fixture',expires_at:Date.now()/1000+3600,
+      user:{id:'%s',email:'staff@example.invalid',user_metadata:{}}}))""" % STAFF)
+    shifts, actions = [], []
+
+    def respond(route):
+        u = urlparse(route.request.url)
+        if u.hostname == "127.0.0.1":
+            return route.continue_()
+        if u.hostname != "ndpivpdbzkqtmlpgzonu.supabase.co":
+            return route.abort()
+        table = u.path.split("/")[-1]
+        single = "vnd.pgrst.object" in route.request.headers.get("accept", "")
+        data = None if single else []
+        if table == "ozane_accounts":
+            account = {"role": "salesman", "active": True}
+            data = account if single else [account]
+        elif table == "ozane_outlets":
+            data = [{"id": OUTLET, "display_name": "Test outlet", "active": True}]
+        elif table == "ozane_sales":
+            limits = parse_qs(u.query).get("created_at", [])
+            data = [b for b in bills if all(
+                b["created_at"] >= v[4:] if v.startswith("gte.") else b["created_at"] < v[3:]
+                for v in limits)]
+            if limits:
+                assert set(limits) == {"gte.2026-12-08T18:30:00.000Z", "lt.2026-12-09T18:30:00.000Z"}
+        elif table == "ozane_attendance_locations":
+            data = [{"outlet_id": OUTLET, "enabled": True, "require_selfie": False}]
+        elif table == "ozane_staff_shift_schedules":
+            data = [{"outlet_id": OUTLET, "start_time": "10:00", "end_time": "20:00"}]
+        elif table == "ozane_attendance_shifts":
+            rows = [s for s in shifts if not s.get("punched_out_at")] if "punched_out_at=is.null" in u.query else shifts
+            data = (rows[0] if rows else None) if single else rows
+        elif table == "ozane_submit_attendance":
+            args = route.request.post_data_json
+            action = args["p_action"]
+            assert args["p_outlet"] == OUTLET and args["p_mode"] == "location"
+            assert args["p_lat"] is not None
+            if action == "in":
+                shifts.append(dict(id="shift1", outlet_id=OUTLET, employee_label="Test staff",
+                                   punched_in_at=DAY+"T05:00:00Z", punched_out_at=None))
+            else:
+                assert args["p_shift"] == "shift1"
+                shifts[0]["punched_out_at"] = DAY+"T13:00:00Z"
+            actions.append(action)
+            data = {"status": "approved", "event_at": DAY+"T13:00:00Z"}
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(data))
+
+    ctx.route("**/*", respond)
+    page = ctx.new_page()
+    page.set_default_timeout(8000)
+    page.goto(url+"/sales/")
+    rows = page.locator("tbody tr")
+    expect(rows).to_have_count(2)
+    page.get_by_label("Sale date (IST)").fill(DAY)
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_contain_text("OZ-00002")
+    for label, amount in [("Cash", 75), ("UPI", 125)]:
+        heading = page.get_by_role("columnheader", name=label, exact=True)
+        heading.scroll_into_view_if_needed()
+        expect(heading).to_be_in_viewport()
+        index = heading.evaluate("th => th.cellIndex")
+        assert float(rows.first.locator("td").nth(index).inner_text().replace("₹", "")) == amount
+    page.get_by_role("button", name="Clear date").click()
+    expect(rows).to_have_count(2)
+    page.goto(url+"/")
+    for action in ["in", "out"]:
+        page.get_by_role("button", name="Punch "+action.title(), exact=True).tap()
+        page.get_by_role("button", name="Confirm punch "+action, exact=True).tap()
+    expect(page.get_by_role("button", name="Punch In", exact=True)).to_be_enabled()
+    assert actions == ["in", "out"]
+    page.get_by_role("link", name="View my records").tap()
+    expect(page.get_by_role("button", name="Shift history")).to_be_visible()
+    expect(page.get_by_text("Completed hours")).to_be_visible()
+    ctx.close()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("site", type=Path)
+    site = parser.parse_args().site.resolve()
+    with tempfile.TemporaryDirectory() as root, sync_playwright() as driver:
+        (Path(root)/"ozane-app").symlink_to(site, target_is_directory=True)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(SimpleHTTPRequestHandler, directory=root))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        browser = driver.chromium.launch(executable_path=os.getenv("MOBILE_CHECK_CHROMIUM"))
+        try:
+            test_mobile(browser, f"http://127.0.0.1:{server.server_port}/ozane-app")
+            print("Mobile sales and attendance passed.")
+        finally:
+            browser.close()
+            server.shutdown()
