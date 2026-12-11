@@ -50,6 +50,8 @@ def test_mobile(browser, url):
             data = [{"outlet_id": OUTLET, "listed": 2, "counted": 2, "alerts": 2}]
         elif table == "ozane_salesman_today":
             data=dict(net_sales=300,upi_net=300,cash_sales=0,cash_refunds=0,operating_expenses=0,cash_expenses=0,cash_supplier_payments=0,business_date=DAY,as_of=DAY+"T03:00:00Z",entries=[])
+        elif table == "ozane_products":
+            data=[dict(id="oil1",name="Demo oud",sku="O1",unit="ml",category="Oil")]
         elif table == "ozane_outlet_catalogue":
             oil=dict(id="oil1",name="Demo oud",sku="O1",unit="ml",price=33.33,quantity=100,category="Oil",balance_recorded=True)
             bottle=dict(id="bottle1",name="Perfume Spray Bottle (30 ml)",sku="B1",unit="pieces",price=100,quantity=10,category="Bottle / accessory",balance_recorded=True)
@@ -187,6 +189,21 @@ def test_mobile(browser, url):
     expect(page.get_by_label("Progress through")).to_be_in_viewport()
     target.tap()
     expect(page.locator("#target-panel")).to_be_hidden()
+    expect(page.get_by_text("Outlet register · today",exact=True)).to_have_count(0)
+    page.goto(url+"/inventory/")
+    expect(page.get_by_role("heading",name="Create product")).to_be_visible()
+    expect(page.get_by_label("Price for Demo oud")).to_be_visible()
+    page.get_by_role("button",name="Open",exact=True).first.tap()
+    expect(page.get_by_role("button",name="Save stock movement")).to_be_visible()
+    page.goto(url+"/sales/")
+    expect(page.get_by_role("button",name="Correct payment").first).to_be_visible()
+    page.goto(url+"/attendance/")
+    expect(page.get_by_role("heading",name="Attendance report")).to_be_visible()
+    role="staff"
+    page.goto(url+"/inventory/")
+    expect(page.get_by_role("cell",name="Demo oud Oil")).to_be_visible()
+    expect(page.get_by_role("heading",name="Create product")).to_have_count(0)
+    expect(page.get_by_label("Price for Demo oud")).to_have_count(0)
     ctx.close()
 
 
