@@ -53,7 +53,7 @@ def test_mobile(browser, url):
         elif table == "ozane_outlet_catalogue":
             oil=dict(id="oil1",name="Demo oud",sku="O1",unit="ml",price=33.33,quantity=100,category="Oil",balance_recorded=True)
             bottle=dict(id="bottle1",name="Perfume Spray Bottle (30 ml)",sku="B1",unit="pieces",price=100,quantity=10,category="Bottle / accessory",balance_recorded=True)
-            data=[bottle] if "eq.pieces" in u.query else [oil]
+            data=[dict(oil,outlet_id=OUTLET,quantity=20,reorder_level=30),dict(bottle,outlet_id=OUTLET,quantity=3,reorder_level=5)] if "low_stock=eq.true" in u.query else [bottle] if "eq.pieces" in u.query else [oil]
         elif table == "ozane_sales":
             limits = parse_qs(u.query).get("created_at", [])
             data = [b for b in bills if all(
@@ -106,6 +106,15 @@ def test_mobile(browser, url):
     expect(rows).to_have_count(2)
     page.goto(url+"/")
     menu = page.get_by_label("Open settings menu")
+    bell=page.get_by_label("Stock notifications",exact=True)
+    expect(bell).to_be_visible()
+    bell.tap()
+    alert=page.get_by_role("region",name="Low stock notifications")
+    expect(alert).to_contain_text("Demo oud")
+    expect(alert).to_contain_text("20 ml")
+    expect(alert).to_contain_text("3 pieces")
+    expect(alert.get_by_role("link",name="View reorder list")).to_have_count(0)
+    bell.press("Escape")
     for width in [320, 360, 390]:
         page.set_viewport_size({"width":width,"height":780})
         expect(page.get_by_text("Salesman",exact=True)).to_be_hidden()
@@ -160,8 +169,10 @@ def test_mobile(browser, url):
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),route
     role = "manager"
     page.goto(url+"/")
-    alert=page.get_by_role("region",name="Stock notifications")
-    expect(alert).to_contain_text("Low stock · 2 alerts")
+    page.get_by_label("Stock notifications",exact=True).tap()
+    alert=page.get_by_role("region",name="Low stock notifications")
+    expect(alert).to_contain_text("Demo oud")
+    expect(alert).to_contain_text("2 low")
     expect(alert.get_by_role("link")).to_have_attribute("href", "/ozane-app/stock-planning/?view=reorder&outlet="+OUTLET)
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     ctx.close()
