@@ -57,14 +57,17 @@ def test_mobile(browser, url):
             bottle=dict(id="bottle1",name="Perfume Spray Bottle (30 ml)",sku="B1",unit="pieces",price=100,quantity=10,category="Bottle / accessory",balance_recorded=True)
             data=[dict(oil,outlet_id=OUTLET,quantity=20,reorder_level=30),dict(bottle,outlet_id=OUTLET,quantity=3,reorder_level=5)] if "low_stock=eq.true" in u.query else [bottle] if "eq.pieces" in u.query else [oil]
         elif table == "ozane_sales":
-            limits = parse_qs(u.query).get("created_at", [])
-            data = [b for b in bills if all(
+            filters = parse_qs(u.query)
+            limits = filters.get("created_at", [])
+            ids = filters.get("id", [])
+            data = [b for b in bills if (not ids or "eq."+b["id"] in ids) and all(
                 b["created_at"] >= v[4:] if v.startswith("gte.") else b["created_at"] < v[3:]
                 for v in limits)]
             if limits:
                 assert set(limits) == {"gte.2026-12-08T18:30:00.000Z", "lt.2026-12-09T18:30:00.000Z"}
         elif table == "ozane_attendance_locations":
-            data = [{"outlet_id": OUTLET, "enabled": True, "require_selfie": False}]
+            data = [{"outlet_id": OUTLET, "enabled": True, "require_selfie": False,
+                     "latitude": 11.25, "longitude": 75.78, "accuracy_m": 5, "radius_m": 100}]
         elif table == "ozane_staff_shift_schedules":
             data = [{"outlet_id": OUTLET, "start_time": "10:00", "end_time": "20:00"}]
         elif table == "ozane_attendance_shifts":
@@ -82,7 +85,7 @@ def test_mobile(browser, url):
                 assert args["p_shift"] == "shift1"
                 shifts[0]["punched_out_at"] = DAY+"T13:00:00Z"
             actions.append(action)
-            data = {"status": "approved", "event_at": DAY+"T13:00:00Z"}
+            data = {"status": "verified", "event_at": DAY+"T13:00:00Z"}
         route.fulfill(status=200, content_type="application/json", body=json.dumps(data))
 
     ctx.route("**/*", respond)
@@ -106,6 +109,20 @@ def test_mobile(browser, url):
         assert float(rows.first.locator("td").nth(index).inner_text().replace("₹", "")) == amount
     page.get_by_role("button", name="Clear date").click()
     expect(rows).to_have_count(2)
+    page.evaluate("""() => {
+        window.receiptPictureText = [];
+        const fill = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function(text, ...args) {
+            window.receiptPictureText.push(text);
+            return fill.call(this, text, ...args);
+        };
+    }""")
+    rows.first.get_by_role("button", name="Bill", exact=True).click()
+    expect(page.locator("#sale-bill").get_by_role("link", name="WhatsApp +91 91432 37818")).to_have_attribute(
+        "href", "https://wa.me/919143237818")
+    expect(page.get_by_role("button", name="Download picture")).to_be_visible()
+    assert "WhatsApp +91 91432 37818" in page.evaluate("window.receiptPictureText")
+    page.get_by_role("button", name="Close bill").click()
     page.goto(url+"/")
     menu = page.get_by_label("Open settings menu")
     expect(page.get_by_role("button",name="Monthly store targets",exact=True)).to_have_count(0)
@@ -130,8 +147,8 @@ def test_mobile(browser, url):
         menu.press("Escape")
         expect(page.get_by_text("Salesman",exact=True)).to_be_hidden()
     page.set_viewport_size({"width":360,"height":780})
-    tile = page.get_by_role("navigation", name="Work areas").get_by_role("button", name="Attendance", exact=True)
-    expect(tile).to_have_attribute("aria-expanded", "false")
+    tile = page.get_by_role("navigation", name="Work areas").get_by_role("link", name="Attendance", exact=True)
+    expect(tile).to_have_attribute("href", "/ozane-app/attendance/")
     box = tile.bounding_box()
     assert abs(box["width"] - box["height"]) < 2
     for name in ["Sales", "Stock", "Accounts"]:
@@ -143,16 +160,12 @@ def test_mobile(browser, url):
         }""")
         expect(page.locator("#work-area-links a").first).to_be_in_viewport()
     tile.tap()
-    expect(page.get_by_role("link", name="View my records")).to_be_in_viewport()
-    expect(tile).to_have_attribute("aria-expanded", "true")
+    expect(page).to_have_url(url+"/attendance/")
     for action in ["in", "out"]:
         page.get_by_role("button", name="Punch "+action.title(), exact=True).tap()
-        page.get_by_role("button", name="Confirm punch "+action, exact=True).tap()
+        expect(page.get_by_text("Punched "+action+" ·", exact=False)).to_be_visible()
     expect(page.get_by_role("button", name="Punch In", exact=True)).to_be_enabled()
     assert actions == ["in", "out"]
-    page.get_by_role("link", name="View my records").tap()
-    expect(page.get_by_role("button", name="Shift history")).to_be_visible()
-    expect(page.get_by_text("Completed hours")).to_be_visible()
     page.goto(url+"/cash/")
     page.get_by_label("Opening cash (₹)").fill("50")
     page.get_by_label("Cash you counted (₹)").fill("50")
@@ -200,6 +213,7 @@ def test_mobile(browser, url):
     page.goto(url+"/sales/")
     expect(page.get_by_role("button",name="Correct payment").first).to_be_visible()
     page.goto(url+"/attendance/")
+    page.get_by_role("link", name="Records", exact=True).click()
     expect(page.get_by_role("heading",name="Attendance report")).to_be_visible()
     role="staff"
     page.goto(url+"/inventory/")
