@@ -67,7 +67,8 @@ def test_mobile(browser, url):
                 assert set(limits) == {"gte.2026-12-08T18:30:00.000Z", "lt.2026-12-09T18:30:00.000Z"}
         elif table == "ozane_attendance_locations":
             data = [{"outlet_id": OUTLET, "enabled": True, "require_selfie": False,
-                     "latitude": 11.25, "longitude": 75.78, "accuracy_m": 5, "radius_m": 100}]
+                     "latitude": 11.25, "longitude": 75.78, "accuracy_m": 5, "radius_m": 100,
+                     "updated_at": DAY+"T03:00:00Z", "updated_by_label": "Test manager"}]
         elif table == "ozane_staff_shift_schedules":
             data = [{"outlet_id": OUTLET, "start_time": "10:00", "end_time": "20:00"}]
         elif table == "ozane_attendance_shifts":
