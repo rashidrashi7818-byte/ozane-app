@@ -99,7 +99,10 @@ def test_mobile(browser, url):
         assert link.bounding_box()["height"]>=44
     rows = page.locator("tbody tr")
     expect(rows).to_have_count(2)
+    expect(page.get_by_text("DD/MM/YYYY", exact=True)).to_be_visible()
     page.get_by_label("Sale date (IST)").fill(DAY)
+    expect(page.get_by_text("/".join(reversed(DAY.split("-"))), exact=True)).to_be_visible()
+    expect(page.get_by_label("Sale date (IST)")).to_have_value(DAY)
     expect(rows).to_have_count(1)
     expect(rows.first).to_contain_text("OZ-00002")
     for label, amount in [("Cash", 75), ("UPI", 125)]:
@@ -109,6 +112,7 @@ def test_mobile(browser, url):
         index = heading.evaluate("th => th.cellIndex")
         assert float(rows.first.locator("td").nth(index).inner_text().replace("₹", "")) == amount
     page.get_by_role("button", name="Clear date").click()
+    expect(page.get_by_text("DD/MM/YYYY", exact=True)).to_be_visible()
     expect(rows).to_have_count(2)
     page.evaluate("""() => {
         window.receiptPictureText = [];
