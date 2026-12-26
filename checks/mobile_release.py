@@ -24,7 +24,8 @@ bills = [
 
 def test_mobile(browser, url):
     ctx = browser.new_context(viewport={"width": 360, "height": 780}, is_mobile=True,
-                              has_touch=True, service_workers="block", permissions=["geolocation"],
+                              has_touch=True, locale="en-US", timezone_id="America/Los_Angeles",
+                              service_workers="block", permissions=["geolocation"],
                               geolocation={"latitude": 11.25, "longitude": 75.78, "accuracy": 5})
     ctx.add_init_script("""localStorage.setItem('sb-ndpivpdbzkqtmlpgzonu-auth-token',JSON.stringify({
       access_token:'fixture',refresh_token:'fixture',expires_at:Date.now()/1000+3600,
@@ -105,6 +106,7 @@ def test_mobile(browser, url):
     expect(page.get_by_label("Sale date (IST)")).to_have_value(DAY)
     expect(rows).to_have_count(1)
     expect(rows.first).to_contain_text("OZ-00002")
+    expect(rows.first).to_contain_text("09/12/2026, 08:30 am")
     for label, amount in [("Cash", 75), ("UPI", 125)]:
         heading = page.get_by_role("columnheader", name=label, exact=True)
         heading.scroll_into_view_if_needed()
@@ -123,10 +125,14 @@ def test_mobile(browser, url):
         };
     }""")
     rows.first.get_by_role("button", name="Bill", exact=True).click()
-    expect(page.locator("#sale-bill").get_by_role("link", name="WhatsApp +91 91432 37818")).to_have_attribute(
-        "href", "https://wa.me/919143237818")
+    receipt = page.locator("#sale-bill")
+    expect(receipt).to_contain_text("10/12/2026, 08:30 am")
+    expect(receipt).not_to_contain_text("91432 37818")
+    expect(receipt.locator('a[href*="919143237818"]')).to_have_count(0)
     expect(page.get_by_role("button", name="Download picture")).to_be_visible()
-    assert "WhatsApp +91 91432 37818" in page.evaluate("window.receiptPictureText")
+    picture_text = page.evaluate("window.receiptPictureText")
+    assert any("10/12/2026" in text for text in picture_text), picture_text
+    assert not any("91432 37818" in text or "919143237818" in text for text in picture_text), picture_text
     page.get_by_role("button", name="Close bill").click()
     page.goto(url+"/")
     menu = page.get_by_label("Open settings menu")
@@ -220,6 +226,10 @@ def test_mobile(browser, url):
     page.goto(url+"/attendance/")
     page.get_by_role("link", name="Records", exact=True).click()
     expect(page.get_by_role("heading",name="Attendance report")).to_be_visible()
+    page.get_by_label("Date (IST)", exact=True).fill(DAY)
+    expect(page.get_by_label("Date (IST)", exact=True)).to_have_value(DAY)
+    expect(page.locator(".tayba-date-text")).to_have_text("09/12/2026")
+    expect(page.get_by_text("09/12/2026, 10:30 am", exact=True)).to_be_visible()
     role="staff"
     page.goto(url+"/inventory/")
     expect(page.get_by_role("cell",name="Demo oud Oil")).to_be_visible()
