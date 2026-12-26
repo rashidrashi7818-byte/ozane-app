@@ -226,8 +226,10 @@ def test_mobile(browser, url):
     page.goto(url+"/attendance/")
     page.get_by_role("link", name="Records", exact=True).click()
     expect(page.get_by_role("heading",name="Attendance report")).to_be_visible()
-    page.get_by_label("Date (IST)", exact=True).fill(DAY)
-    expect(page.get_by_label("Date (IST)", exact=True)).to_have_value(DAY)
+    attendance_date = page.locator('section[aria-label="Attendance history"] input[type="date"]')
+    expect(attendance_date).to_have_count(1)
+    attendance_date.fill(DAY)
+    expect(attendance_date).to_have_value(DAY)
     expect(page.locator(".tayba-date-text")).to_have_text("09/12/2026")
     expect(page.get_by_text("09/12/2026, 10:30 am", exact=True)).to_be_visible()
     role="staff"
