@@ -30,7 +30,7 @@ def test_mobile(browser, url):
     ctx.add_init_script("""localStorage.setItem('sb-ndpivpdbzkqtmlpgzonu-auth-token',JSON.stringify({
       access_token:'fixture',refresh_token:'fixture',expires_at:Date.now()/1000+3600,
       user:{id:'%s',email:'staff@example.invalid',user_metadata:{}}}))""" % STAFF)
-    shifts, actions = [], []
+    shifts, actions, sale_requests = [], [], []
     role = "salesman"
 
     def respond(route):
@@ -57,6 +57,20 @@ def test_mobile(browser, url):
             oil=dict(id="oil1",name="Demo oud",sku="O1",unit="ml",price=33.33,quantity=100,category="Oil",balance_recorded=True)
             bottle=dict(id="bottle1",name="Perfume Spray Bottle (30 ml)",sku="B1",unit="pieces",price=100,quantity=10,category="Bottle / accessory",balance_recorded=True)
             data=[dict(oil,outlet_id=OUTLET,quantity=20,reorder_level=30),dict(bottle,outlet_id=OUTLET,quantity=3,reorder_level=5)] if "low_stock=eq.true" in u.query else [bottle] if "eq.pieces" in u.query else [oil]
+        elif table == "ozane_outlet_prices":
+            data = [{"product_id":"oil1","price":33.33,"pack_prices":{"3":100,"6":200}},{"product_id":"bottle1","price":100,"pack_prices":{}}]
+        elif table == "ozane_complete_sale":
+            sale_requests.append(route.request.post_data_json)
+            data = {"id":"mixed-sale","total":400}
+            req = sale_requests[-1]
+            rows = req["items"]
+            assert len(rows)==2, rows
+            oil = next(i for i in rows if i["product_id"]=="oil1")
+            assert oil["packs"]=={"3":1} and oil["quantity"]==9 and oil["unit_price"]==33.33 and abs(oil["packed_unit_price"]-100/3)<1e-7, oil
+            assert oil["prepared_servings"]==[{"spray_bottle":"bottle1","quantity":6,"manual_bottle_price":100}], oil
+            bills.append(dict(id="mixed-sale", bill_no=3, outlet_id=OUTLET,total=400,payment_method="Cash",created_at=DAY+"T03:00:00Z",discount=0,request_items=rows,extra_charges=[],ozane_sale_items=[],ozane_sale_payments=[{"method":"Cash","amount":400}]))
+        elif table == "ozane_sale_items":
+            data = [{"product_id":"oil1","product_name":"Demo oud (1 × 3 ml)","sku":"O1","unit":"ml","quantity":9,"unit_price":33.33,"line_total":299.98},{"product_id":"bottle1","product_name":"Perfume Spray Bottle (30 ml)","sku":"B1","unit":"pieces","quantity":1,"unit_price":100,"line_total":100}]
         elif table == "ozane_sales":
             filters = parse_qs(u.query)
             limits = filters.get("created_at", [])
@@ -64,6 +78,8 @@ def test_mobile(browser, url):
             data = [b for b in bills if (not ids or "eq."+b["id"] in ids) and all(
                 b["created_at"] >= v[4:] if v.startswith("gte.") else b["created_at"] < v[3:]
                 for v in limits)]
+            if single:
+                data = data[0] if data else None
             if limits:
                 assert set(limits) == {"gte.2026-12-08T18:30:00.000Z", "lt.2026-12-09T18:30:00.000Z"}
         elif table == "ozane_attendance_locations":
@@ -191,6 +207,40 @@ def test_mobile(browser, url):
     expect(page.get_by_text("Total · ₹199.99")).to_be_visible()
     page.get_by_role("button",name="Add to bill",exact=True).tap()
     expect(page.get_by_text("Demo oud Spray",exact=False).first).to_be_visible()
+    # Spray first: add the matching bottled oil, edit/remove it independently.
+    page.get_by_role("button",name="+ Add another product",exact=True).tap()
+    page.get_by_role("button",name="Demo oud",exact=False).first.tap()
+    expect(page.get_by_label("3 ml bottle count")).to_have_value("1")
+    page.get_by_label("3 ml bottle count").fill("2")
+    expect(page.get_by_text("Demo oud Spray",exact=False).first).to_be_visible()
+    page.get_by_label("3 ml bottle count").fill("1")
+    expect(page.get_by_text("Demo oud Spray",exact=False).first).to_be_visible()
+    # Oil first: the same fragrance must no longer be blocked in the spray builder.
+    page.goto(url+"/pos/")
+    page.get_by_role("button",name="Demo oud",exact=False).first.tap()
+    page.get_by_role("button",name="+ Make a spray perfume",exact=True).tap()
+    page.get_by_role("button",name="Demo oud",exact=False).first.tap()
+    expect(page.get_by_text("97 ml available",exact=False)).to_be_visible()
+    page.get_by_label("Standard spray bottle").select_option("bottle1")
+    page.get_by_label("Oil quantity (ml)").fill("6")
+    page.get_by_role("button",name="Add to bill",exact=True).tap()
+    expect(page.get_by_text("Demo oud Spray",exact=False).first).to_be_visible()
+    expect(page.get_by_label("3 ml bottle count")).to_have_value("1")
+    # Confirm both entries can coexist without changing one another's quantity.
+    page.get_by_label("3 ml bottle count").fill("2")
+    expect(page.get_by_text("Demo oud Spray",exact=False).first).to_be_visible()
+    expect(page.get_by_text("6 ml oil",exact=False)).to_be_visible()
+    page.get_by_label("3 ml bottle count").fill("1")
+    page.get_by_role("button",name="Payment received — save sale").tap()
+    expect(page.get_by_text("Sale saved",exact=False)).to_be_visible()
+    assert len(sale_requests)==1
+    receipt=page.locator("#sale-bill")
+    expect(receipt).to_contain_text("Demo oud (1 × 3 ml)")
+    expect(receipt).to_contain_text("Demo oud Spray")
+    expect(receipt).to_contain_text("₹400")
+    page.get_by_role("button",name="Close bill").tap()
+    # Keep older report test fixtures separate from the mixed bill.
+    bills[:] = [b for b in bills if b["id"]!="mixed-sale"]
     for route in ["cash","pos","sales","attendance","inventory","account","reports","insights","purchases","purchases/new","staff","stock-planning","transfers","login"]:
         page.goto(url+"/"+route+"/")
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),route
@@ -255,3 +305,4 @@ if __name__ == "__main__":
         finally:
             browser.close()
             server.shutdown()
+
